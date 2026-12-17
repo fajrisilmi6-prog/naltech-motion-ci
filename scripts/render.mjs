@@ -16,20 +16,32 @@ const outDir = path.resolve("frames");
 await mkdir(outDir, { recursive: true });
 
 const browser = await chromium.launch({
-  args: ["--force-color-profile=srgb", "--font-render-hinting=none"],
+  args: [
+    "--force-color-profile=srgb",
+    "--font-render-hinting=none",
+    "--allow-file-access-from-files",
+  ],
 });
+
 const page = await browser.newPage({
   viewport: { width: W, height: H },
   deviceScaleFactor: 1,
 });
-await page.goto("file://" + path.resolve("examples/demo-motion-starter.html"));
 
-// The page starts its own requestAnimationFrame loop. Neutralise it first, otherwise
-// a queued callback can repaint the canvas between renderFrame(t) and the read-back.
-await page.evaluate(() => {
-  window.requestAnimationFrame = () => 0;
+await page.goto("file://" + path.resolve("examples/promo-poster.html"));
+await page.evaluate(() => document.fonts.ready);
+
+// Fonts must be decoded before frame 0, or the first frames fall back to a system face.
+await page.evaluate(async () => {
+  await Promise.all([
+    document.fonts.load('40px "Anton"'),
+    document.fonts.load('italic 40px "Instrument Serif"'),
+  ]);
+  await document.fonts.ready;
 });
-await page.waitForTimeout(150);
+if (!(await page.evaluate(() => window.renderFrame instanceof Function))) {
+  throw new Error("page does not expose renderFrame(t)");
+}
 
 // Re-size the backing store and scale the context so the authored 540x960 coordinate
 // space renders at 1080x1920 with real vector text instead of an upscale.
