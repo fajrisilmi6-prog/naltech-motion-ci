@@ -176,12 +176,16 @@ graph.push(
     "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[vomix]",
 );
 graph.push("[vomix]asplit=3[voSide][voDuck][voOnly]");
+graph.push(`[voOnly]apad=whole_dur=${DURATION_SEC}[voPadded]`);
 graph.push(
   "[bed][voSide]sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350[bedDucked]",
 );
 graph.push(
   `[bedDucked][voDuck]amix=inputs=2:normalize=0,alimiter=limit=0.9,` +
-    `afade=t=in:st=0:d=0.12,afade=t=out:st=${FADE_OUT}:d=0.6[aout]`,
+    `afade=t=in:st=0:d=0.12,afade=t=out:st=${FADE_OUT}:d=0.6,` +
+    // The voice chain can end before the bed (amix/sidechaincompress stop at the shorter
+    // input), and -shortest would then cut the picture to match. Pad to the exact grid.
+    `apad=whole_dur=${DURATION_SEC}[aout]`,
 );
 
 const mixFile = path.join(OUT_DIR, "audio-mix.wav");
@@ -194,13 +198,23 @@ const ff = spawnSync(
     ...voInputs,
     "-filter_complex", graph.join(";"),
     "-map", "[aout]", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-t", String(DURATION_SEC), mixFile,
-    "-map", "[voOnly]", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-t", String(DURATION_SEC), voFile,
+    "-map", "[voPadded]", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", "-t", String(DURATION_SEC), voFile,
   ],
   { encoding: "utf8" },
 );
 if (ff.status !== 0) {
   console.error(ff.stderr?.slice(-2500));
   throw new Error(`ffmpeg mix failed with exit ${ff.status}`);
+}
+
+// Fail here, not three steps later in verify.sh: -shortest in the mux silently trims the
+// picture to the audio, so a short audio track shows up as a frame-count error. Tolerance is
+// one frame's worth of slack — apad/aresample can land a hair short of the requested pad.
+for (const file of [mixFile, voFile]) {
+  const dur = ffprobeDuration(file);
+  if (Math.abs(dur - DURATION_SEC) > 0.05) {
+    throw new Error(`${file} is ${dur.toFixed(3)}s, expected ${DURATION_SEC}s`);
+  }
 }
 
 const timingsFile = path.join(AUDIO_DIR, "timings.json");
