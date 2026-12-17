@@ -72,30 +72,34 @@ jobs:
       - name: Audit safe zone (pixel bounds per sampled frame)
         run: node scripts/audit-safe-zone.mjs
 
-      - name: Synthesize 48kHz stereo bed
+      - name: Install edge-tts (voice-over fallback)
         run: |
           set -euo pipefail
-          # Examples ship no audio. Skill mandates 48kHz stereo, so the bed is a three-partial
-          # pad at 220/329.63/523.25 Hz plus a 58 Hz pulse every 0.5 s (120 BPM). Scripts that
-          # draw a waveform read the same envelope, so picture and sound agree.
-          FADE_OUT=$(node -e 'console.log((Number(process.env.DURATION_SEC)-0.6).toFixed(3))')
-          ffmpeg -y \
-            -f lavfi -i "sine=frequency=220:sample_rate=48000:duration=$DURATION_SEC" \
-            -f lavfi -i "sine=frequency=329.63:sample_rate=48000:duration=$DURATION_SEC" \
-            -f lavfi -i "sine=frequency=523.25:sample_rate=48000:duration=$DURATION_SEC" \
-            -f lavfi -i "sine=frequency=58:sample_rate=48000:duration=$DURATION_SEC" \
-            -filter_complex "[0:a][1:a][2:a]amix=inputs=3:weights='1 0.6 0.3':normalize=0,tremolo=f=0.75:d=0.15,volume=0.9,aformat=channel_layouts=stereo[pad];[3:a]volume='2.2*exp(-16*mod(t,0.5))':eval=frame,pan=stereo|c0=c0|c1=c0[kick];[pad][kick]amix=inputs=2:normalize=0,alimiter=limit=0.9,afade=t=in:st=0:d=0.12,afade=t=out:st=$FADE_OUT:d=0.6[a]" \
-            -map "[a]" -c:a pcm_s16le audio_bed.wav
+          python3 -m pip install --user --quiet edge-tts \
+            || python3 -m pip install --user --quiet --break-system-packages edge-tts
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Voice over + music bed (ElevenLabs, edge-tts fallback)
+        env:
+          # Unset secret -> provider=auto falls through to edge-tts, so the narration slot is
+          # never empty. Set the secret to switch every line to ElevenLabs without code change.
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ vars.ELEVENLABS_VOICE_ID }}
+          ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+        run: node scripts/voiceover.mjs
 
       - name: Mux frames + audio to MP4
         run: |
           set -euo pipefail
           mkdir -p output
-          ffmpeg -y -framerate 30 -i frames/frame_%04d.png -i audio_bed.wav \
+          ffmpeg -y -framerate 30 -i frames/frame_%04d.png -i output/audio-mix.wav \
                  -c:v libx264 -profile:v high -level 4.0 -pix_fmt yuv420p -crf 18 -preset slow -r 30 \
                  -c:a aac -b:a 192k -ar 48000 -ac 2 \
                  -shortest -movflags +faststart \
                  "output/${NAME}.mp4"
+
+      - name: Audit voice over (speech present per cut, in the delivered file)
+        run: node scripts/audit-voiceover.mjs "output/${NAME}.mp4"
 
       - name: Verify artifact against skill standards
         run: |
@@ -109,8 +113,18 @@ jobs:
       - name: Contact sheet (QA frames)
         run: |
           set -euo pipefail
+          # Tile layout follows the sampled frame count, so a 6 s poster and a 32 s reel both
+          # come out as a full sheet instead of one row with empty cells.
+          TILE=$(node -e '
+            const m = /^(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/.exec(String(process.env.SHEET_FPS).trim());
+            if (!m) { console.error("sheet_fps must be a number or a/b"); process.exit(1); }
+            const fps = Number(m[1]) / (m[2] ? Number(m[2]) : 1);
+            const frames = Math.max(1, Math.round(Number(process.env.DURATION_SEC) * fps));
+            console.log(frames >= 8 ? "4x2" : frames >= 6 ? "3x2" : "2x2");
+          ')
+          echo "contact sheet tile: $TILE"
           ffmpeg -y -i "output/${NAME}.mp4" \
-                 -vf "fps=${SHEET_FPS},scale=270:-1,tile=3x2" -frames:v 1 output/contact-sheet.png
+                 -vf "fps=${SHEET_FPS},scale=270:-1,tile=${TILE}" -frames:v 1 output/contact-sheet.png
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -119,4 +133,5 @@ jobs:
           path: |
             output/${{ inputs.artifact_name }}.mp4
             output/contact-sheet.png
+            vo/audio/timings.json
           if-no-files-found: error

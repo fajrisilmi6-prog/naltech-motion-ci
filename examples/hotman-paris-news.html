@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Naltech Motion Skills — Berita Hotman Paris 9:16</title>
+    <title>Berita Hukum — Hotman Paris 9:16</title>
     <style>
       @font-face {
         font-family: "Anton";
@@ -57,10 +57,13 @@
       const W = 540;
       const H = 960;
       const FPS = 30;
-      const DUR = 24;
-      const TOTAL = FPS * DUR; // 720
-      const CUT = 3; // seconds per section
+      const DUR = 32;
+      const TOTAL = FPS * DUR; // 960
+      const CUT = 4; // seconds per section
       const SECTIONS = 8;
+      // Reveals are authored against a 3 s cut. A longer cut runs the clock slower so a
+      // reveal keeps the same share of its cut instead of finishing and then sitting dead.
+      const REVEAL = 3 / CUT;
 
       const canvas = document.getElementById("stage");
       const ctx = canvas.getContext("2d");
@@ -292,8 +295,8 @@
         maskedLine("@mhfajri_silmi", X, 486, 56, INK, "Anton", easeOutExpo(span(u, 0.24, 0.5)), 44);
         const w = widthOf("@mhfajri_silmi", 56, "Anton");
         rule(X, 502, w * easeOutExpo(span(u, 0.44, 0.4)), ACCENT);
-        text("DIREKAM DENGAN SKILL NALTECH MOTION", X, 556, 15, MUTED, "Anton", easeOutExpo(span(u, 0.6, 0.4)), 1.6);
-        text("SUMBER: DETIK.COM · KOMPAS.TV · LIPUTAN6.COM · OKEZONE.COM", X, 606, 13, MUTED, "Anton", easeOutExpo(span(u, 0.72, 0.4)), 1.2);
+        maskedLine("sumber: detik.com, kompas.tv,", X, 578, 26, MUTED, "Instrument Serif", easeOutExpo(span(u, 0.6, 0.45)), 20);
+        maskedLine("liputan6.com, okezone.com.", X, 614, 26, MUTED, "Instrument Serif", easeOutExpo(span(u, 0.7, 0.45)), 20);
       }
 
       const CUTS = [
@@ -318,7 +321,7 @@
         frameTape(t);
 
         const idx = Math.min(SECTIONS - 1, Math.floor(t / CUT));
-        CUTS[idx](t - idx * CUT);
+        CUTS[idx]((t - idx * CUT) * REVEAL);
       }
 
       window.RENDER_FRAMES = TOTAL;

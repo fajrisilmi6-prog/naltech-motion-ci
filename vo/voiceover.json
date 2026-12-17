@@ -1,0 +1,16 @@
+{
+  "voice": "id-ID-ArdiNeural",
+  "rate": "+15%",
+  "lead": 0.3,
+  "cut_seconds": 4,
+  "lines": [
+    { "cut": 1, "text": "Nilai kontrak RANS: empat puluh lima miliar." },
+    { "cut": 2, "text": "Empat belas koma tujuh, tiga puluh koma tiga." },
+    { "cut": 3, "text": "Chat pelaku disebut melebihi chatting mafia." },
+    { "cut": 4, "text": "Sidang diminta terbuka, Kajati Jawa Timur menolak." },
+    { "cut": 5, "text": "Enam saksi korban perundungan sudah masuk BAP." },
+    { "cut": 6, "text": "Tanggal kunci sebelas sampai lima belas Desember." },
+    { "cut": 7, "text": "PWI cabut laporan, dan Hotman sempat dirawat." },
+    { "cut": 8, "text": "Ikuti mhfajri silmi untuk berita hukum harian." }
+  ]
+}
