@@ -12,20 +12,31 @@ The page rendered here is `examples/promo-poster.html`, a poster-style rewrite o
 live in [`DESIGN.md`](DESIGN.md); the upstream starter is kept untouched at
 `examples/demo-motion-starter.html`.
 
+`examples/hotman-paris-news.html` is the same visual system driven as a news reel: eight
+3-second cuts on the cut grid, one idea per cut, hero number first, sources named on screen.
+Its content is dated and attributed — no figure appears that a source line does not cover.
+
 ## Pipeline
 
 1. `scripts/render.mjs` — loads the page, waits for both vendored fonts to decode, resizes the
    canvas to 1080x1920 (2x device scale, vector text), then calls `renderFrame(i/30)` and
-   reads the canvas back as PNG, 180 times.
-2. `scripts/verify.sh` — fails the build unless the output is H.264 1080x1920 @ 30fps,
-   180 frames, AAC 48kHz stereo, ~6.0s.
-3. `.github/workflows/render.yml` — runs both on `workflow_dispatch`, uploads the MP4 plus a
-   contact sheet.
+   reads the canvas back as PNG, once per frame. It refuses to run when the page's declared
+   `RENDER_FRAMES` disagrees with `DURATION_SEC`, and it fails on 45 identical frames in a row
+   (a frozen canvas).
+2. `scripts/audit-safe-zone.mjs` — re-renders sampled frames in the same browser and fails if
+   any ink lands outside the authored safe band, or if a cut renders blank.
+3. `scripts/verify.sh` — fails the build unless the output is H.264 1080x1920 @ 30fps, the
+   expected frame count, AAC 48kHz stereo, the requested duration, and non-silent audio.
+4. `.github/workflows/render.yml` — runs all three on `workflow_dispatch`, uploads the MP4 plus
+   a contact sheet.
+
+Dispatch inputs: `page`, `duration_sec`, `sheet_fps`, `artifact_name`.
 
 ## Output
 
 - `naltech-poster-9x16.mp4` — 1080x1920, 30fps, H.264 High + AAC 48kHz stereo, 6.0s
-- `contact-sheet.png` — six QA frames, one per second
+- `hotman-paris-news.mp4` — same spec, 24.0s, 720 frames
+- `contact-sheet.png` — QA frames at `sheet_fps`
 
 ## Notes
 

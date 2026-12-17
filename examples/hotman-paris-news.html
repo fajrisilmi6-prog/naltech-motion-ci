@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Naltech Motion Skills — Berita Hotman Paris 9:16</title>
+    <style>
+      @font-face {
+        font-family: "Anton";
+        src: url("../fonts/Anton-Regular.ttf") format("truetype");
+        font-weight: 400;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "Instrument Serif";
+        src: url("../fonts/InstrumentSerif-Italic.ttf") format("truetype");
+        font-weight: 400;
+        font-style: italic;
+        font-display: block;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #f2e9da;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      canvas {
+        width: min(90vw, 420px);
+        aspect-ratio: 9 / 16;
+        height: auto;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="stage"
+      width="540"
+      height="960"
+      role="img"
+      aria-label="Reel berita 9:16 tentang Hotman Paris: nilai kontrak RANS Rp 45 miliar, pernyataan melebihi chatting mafia di RDP Komisi III DPR 15 Desember 2026, permintaan sidang terbuka yang ditolak Kajati Jatim, dan enam saksi korban perundungan yang masuk BAP"
+    ></canvas>
+    <script>
+      // Eight 3-second cuts, one idea per cut, every pixel a pure function of t.
+      // The cut grid, the frame tape and the audio bed all share the same 3 s beat,
+      // so editing, picture and sound can never drift apart.
+      const PAPER = "#F2E9DA";
+      const INK = "#17130E";
+      const ACCENT = "#B8300C";
+      const MUTED = "#5E574B";
+      const W = 540;
+      const H = 960;
+      const FPS = 30;
+      const DUR = 24;
+      const TOTAL = FPS * DUR; // 720
+      const CUT = 3; // seconds per section
+      const SECTIONS = 8;
+
+      const canvas = document.getElementById("stage");
+      const ctx = canvas.getContext("2d");
+
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const easeOutBack = (t, s = 1.35) =>
+        1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
+      const span = (t, start, dur) => clamp01((t - start) / dur);
+      const X = 44; // left margin, 88 px at 2x
+
+      function text(str, x, y, size, color, family, alpha = 1, spacing = 0) {
+        if (alpha <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = clamp01(alpha);
+        ctx.fillStyle = color;
+        ctx.font = `${size}px ${family}`;
+        ctx.letterSpacing = `${spacing}px`;
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(str, x, y);
+        ctx.restore();
+      }
+
+      // Lines rise out of a hard-edged mask, the way a poster line is pulled up from trim.
+      function maskedLine(str, x, y, size, color, family, p, rise = 46) {
+        if (p <= 0) return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, y - size * 1.02, W, size * 1.5);
+        ctx.clip();
+        ctx.globalAlpha = clamp01(p * 1.7);
+        ctx.fillStyle = color;
+        ctx.font = `${size}px ${family}`;
+        ctx.letterSpacing = "0px";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(str, x, y + (1 - p) * rise);
+        ctx.restore();
+      }
+
+      function rule(x, y, w, color, alpha = 1, h = 3) {
+        if (w <= 0 || alpha <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = clamp01(alpha);
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, w, h);
+        ctx.restore();
+      }
+
+      // Width of a string in the authored coordinate space, so rules can be sized to type
+      // instead of guessed at.
+      function widthOf(str, size, family, spacing = 0) {
+        ctx.save();
+        ctx.font = `${size}px ${family}`;
+        ctx.letterSpacing = `${spacing}px`;
+        const w = ctx.measureText(str).width;
+        ctx.restore();
+        return w;
+      }
+
+      function eyebrow(str, y, p, spacing = 2.4) {
+        text(str, X, y, 16, MUTED, "Anton", easeOutExpo(p), spacing);
+      }
+
+      function cropMarks() {
+        const m = 26;
+        const len = 14;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        for (const [x, y, dx, dy] of [
+          [m, m, 1, 0],
+          [m, m, 0, 1],
+          [W - m, m, -1, 0],
+          [W - m, m, 0, 1],
+          [m, H - m, 1, 0],
+          [m, H - m, 0, -1],
+          [W - m, H - m, -1, 0],
+          [W - m, H - m, 0, -1],
+        ]) {
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + dx * len, y + dy * len);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      // The tape is the spine of the whole reel: one tick per second, a long tick per cut,
+      // and a marker that parks on the current frame number.
+      function frameTape(t) {
+        const top = 168;
+        const bottom = 716;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(30, top);
+        ctx.lineTo(30, bottom);
+        for (let s = 0; s <= DUR; s++) {
+          const y = top + ((bottom - top) * s) / DUR;
+          const major = s % CUT === 0;
+          ctx.globalAlpha = major ? 0.5 : 0.24;
+          ctx.moveTo(30, y);
+          ctx.lineTo(major ? 18 : 24, y);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        const markY = top + ((bottom - top) * t) / DUR;
+        ctx.fillStyle = ACCENT;
+        ctx.fillRect(18, markY - 3, 16, 6);
+
+        const label = String(Math.min(TOTAL, Math.round(t * FPS))).padStart(3, "0");
+        text(`F ${label}/${TOTAL}`, X, 740, 12, MUTED, "Anton", 0.9, 1.2);
+        text(`CUT ${Math.min(SECTIONS, Math.floor(t / CUT) + 1)}/${SECTIONS}`, X + 96, 740, 12, MUTED, "Anton", 0.9, 1.2);
+      }
+
+      function masthead() {
+        ctx.fillStyle = ACCENT;
+        ctx.fillRect(X, 122, 12, 12);
+        text("HOTMAN PARIS", 64, 132, 15, INK, "Anton", 1, 1.6);
+        const w = widthOf("HOTMAN PARIS", 15, "Anton", 1.6);
+        text("· 15 DES 2026", 64 + w + 4, 132, 15, MUTED, "Anton", 1, 1.6);
+      }
+
+      // Cut 1 — the hero number. Counts up on the same beat the tape starts moving.
+      function cutHook(u) {
+        eyebrow("YANG DIBONGKAR", 306, span(u, 0.08, 0.34));
+        const n = Math.round(45 * easeOutCubic(span(u, 0.12, 0.85)));
+        maskedLine(`Rp ${n}`, X, 420, 96, INK, "Anton", easeOutExpo(span(u, 0.1, 0.45)), 60);
+        maskedLine("MILIAR.", X, 516, 96, ACCENT, "Anton", easeOutExpo(span(u, 0.52, 0.5)), 60);
+        maskedLine("dua angka kontrak RANS", X, 592, 34, INK, "Instrument Serif", easeOutExpo(span(u, 0.7, 0.5)), 26);
+        maskedLine("yang disebut Hotman.", X, 632, 34, INK, "Instrument Serif", easeOutExpo(span(u, 0.8, 0.5)), 26);
+        rule(X, 654, 300 * easeOutExpo(span(u, 0.9, 0.5)), ACCENT);
+      }
+
+      // Cut 2 — both halves of the sum, so the total in cut 1 is checkable on screen.
+      function cutBreakdown(u) {
+        eyebrow("RINCIAN", 306, span(u, 0.08, 0.32));
+
+        maskedLine("Rp 14,7 MILIAR", X, 386, 48, INK, "Anton", easeOutExpo(span(u, 0.16, 0.42)), 40);
+        rule(X, 398, 200 * easeOutExpo(span(u, 0.34, 0.4)), ACCENT, 1, 2);
+        maskedLine("kontrak RANS di dua", X, 434, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.42, 0.45)), 24);
+        maskedLine("kementerian.", X, 472, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.5, 0.45)), 24);
+
+        maskedLine("Rp 30,3 MILIAR", X, 570, 48, INK, "Anton", easeOutExpo(span(u, 0.6, 0.42)), 40);
+        rule(X, 582, 200 * easeOutExpo(span(u, 0.78, 0.4)), ACCENT, 1, 2);
+        maskedLine("kerja sama Telkomsel", X, 618, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.86, 0.45)), 24);
+        maskedLine("di luar APBN.", X, 656, 30, INK, "Instrument Serif", easeOutExpo(span(u, 1.0, 0.45)), 24);
+
+        text("ANGKA YANG DISEBUT HOTMAN · 13 DES 2026", X, 700, 13, MUTED, "Anton", easeOutExpo(span(u, 1.3, 0.4)), 1.6);
+      }
+
+      // Cut 3 — the attributed quote, and the ask that follows it.
+      function cutQuote(u) {
+        eyebrow("RDP KOMISI III DPR · 15 DES 2026", 306, span(u, 0.08, 0.34), 1.8);
+        maskedLine("“melebihi chatting mafia”", X, 408, 42, ACCENT, "Instrument Serif", easeOutExpo(span(u, 0.14, 0.5)), 32);
+        maskedLine("begitu kata Hotman soal isi chat", X, 456, 27, INK, "Instrument Serif", easeOutExpo(span(u, 0.42, 0.45)), 22);
+        maskedLine("para pelaku yang dibacanya.", X, 492, 27, INK, "Instrument Serif", easeOutExpo(span(u, 0.52, 0.45)), 22);
+
+        const bar = easeOutExpo(span(u, 0.68, 0.45));
+        ctx.fillStyle = INK;
+        ctx.globalAlpha = bar;
+        ctx.fillRect(X, 556, 6, 96);
+        ctx.globalAlpha = 1;
+        maskedLine("Ia meminta sidang kasus itu", X + 24, 592, 28, INK, "Instrument Serif", easeOutExpo(span(u, 0.72, 0.45)), 22);
+        maskedLine("digelar terbuka.", X + 24, 628, 28, ACCENT, "Instrument Serif", easeOutExpo(span(u, 0.82, 0.45)), 22);
+      }
+
+      // Cut 4 — the answer to that ask, with the legal basis named.
+      function cutHearing(u) {
+        eyebrow("PUTUSAN SEMENTARA", 306, span(u, 0.08, 0.32));
+        maskedLine("SIDANG TERBUKA", X, 400, 48, INK, "Anton", easeOutExpo(span(u, 0.16, 0.44)), 42);
+        maskedLine("DIMINTA.", X, 460, 48, INK, "Anton", easeOutExpo(span(u, 0.28, 0.44)), 42);
+        rule(X, 476, 220 * easeOutExpo(span(u, 0.46, 0.4)), ACCENT);
+
+        maskedLine("Kajati Jawa Timur menolak", X, 532, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.56, 0.45)), 24);
+        maskedLine("permintaan itu.", X, 570, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.66, 0.45)), 24);
+
+        text("SIDANG TERTUTUP MENGIKUTI UU PERADILAN PIDANA ANAK", X, 636, 14, MUTED, "Anton", easeOutExpo(span(u, 0.86, 0.4)), 1.4);
+        text("11 DES 2026", X, 676, 16, ACCENT, "Anton", easeOutExpo(span(u, 1.0, 0.4)), 2);
+      }
+
+      // Cut 5 — evidence count, then the demand that grows out of it.
+      function cutEvidence(u) {
+        eyebrow("BERKAS", 306, span(u, 0.08, 0.32));
+        maskedLine("6 SAKSI", X, 418, 72, INK, "Anton", easeOutExpo(span(u, 0.16, 0.46)), 52);
+        rule(X, 436, 240 * easeOutExpo(span(u, 0.4, 0.4)), ACCENT);
+        maskedLine("keterangan saksi korban", X, 484, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.5, 0.45)), 24);
+        maskedLine("perundungan sudah masuk BAP.", X, 522, 30, INK, "Instrument Serif", easeOutExpo(span(u, 0.6, 0.45)), 24);
+
+        maskedLine("Tim hukum mendesak pelaku", X, 596, 28, ACCENT, "Instrument Serif", easeOutExpo(span(u, 0.78, 0.45)), 22);
+        maskedLine("diadili sebagai orang dewasa.", X, 632, 28, ACCENT, "Instrument Serif", easeOutExpo(span(u, 0.88, 0.45)), 22);
+      }
+
+      // Cut 6 — the three dates the whole story hangs on, stacked in order.
+      function cutTimeline(u) {
+        eyebrow("LINIMASA", 300, span(u, 0.08, 0.32));
+        const rows = [
+          ["11 DES 2026", "Kajati Jatim menolak sidang terbuka"],
+          ["13 DES 2026", "Nilai kontrak RANS disebut"],
+          ["15 DES 2026", "Chat pelaku dibuka di RDP DPR"],
+        ];
+        rows.forEach(([date, line], i) => {
+          const p = easeOutExpo(span(u, 0.2 + i * 0.16, 0.42));
+          const y = 368 + i * 96;
+          text(date, X, y, 18, ACCENT, "Anton", p, 1.6);
+          maskedLine(line, X, y + 34, 27, INK, "Instrument Serif", p, 22);
+          rule(X, y + 46, 300 * p, INK, 0.18, 1);
+        });
+        text("SUMBER: DETIK · KOMPAS TV · LIPUTAN6 · OKEZONE", X, 692, 13, MUTED, "Anton", easeOutExpo(span(u, 0.8, 0.4)), 1.4);
+      }
+
+      // Cut 7 — the two side threads, kept short and attributed.
+      function cutSideThreads(u) {
+        eyebrow("PERKEMBANGAN LAIN", 306, span(u, 0.08, 0.32));
+        maskedLine("PWI CABUT LAPORAN", X, 400, 44, INK, "Anton", easeOutExpo(span(u, 0.16, 0.44)), 38);
+        rule(X, 414, 260 * easeOutExpo(span(u, 0.4, 0.4)), ACCENT);
+        maskedLine("persoalan hukum dengan PWI Pusat", X, 456, 27, INK, "Instrument Serif", easeOutExpo(span(u, 0.5, 0.45)), 22);
+        maskedLine("dianggap selesai.", X, 492, 27, INK, "Instrument Serif", easeOutExpo(span(u, 0.6, 0.45)), 22);
+
+        maskedLine("Hotman sempat dirawat di Singapura,", X, 570, 27, ACCENT, "Instrument Serif", easeOutExpo(span(u, 0.76, 0.45)), 22);
+        maskedLine("dokter minta istirahat total.", X, 606, 27, ACCENT, "Instrument Serif", easeOutExpo(span(u, 0.86, 0.45)), 22);
+      }
+
+      // Cut 8 — lockup. The handle is the only CTA a news reel is allowed to carry.
+      function cutLockup(u) {
+        maskedLine("berita hukum, tiap hari.", X, 392, 34, INK, "Instrument Serif", easeOutExpo(span(u, 0.1, 0.5)), 28);
+        maskedLine("@mhfajri_silmi", X, 486, 56, INK, "Anton", easeOutExpo(span(u, 0.24, 0.5)), 44);
+        const w = widthOf("@mhfajri_silmi", 56, "Anton");
+        rule(X, 502, w * easeOutExpo(span(u, 0.44, 0.4)), ACCENT);
+        text("DIREKAM DENGAN SKILL NALTECH MOTION", X, 556, 15, MUTED, "Anton", easeOutExpo(span(u, 0.6, 0.4)), 1.6);
+        text("SUMBER: DETIK.COM · KOMPAS.TV · LIPUTAN6.COM · OKEZONE.COM", X, 606, 13, MUTED, "Anton", easeOutExpo(span(u, 0.72, 0.4)), 1.2);
+      }
+
+      const CUTS = [
+        cutHook,
+        cutBreakdown,
+        cutQuote,
+        cutHearing,
+        cutEvidence,
+        cutTimeline,
+        cutSideThreads,
+        cutLockup,
+      ];
+
+      function renderFrame(t) {
+        // Never touch setTransform here: the harness installs the 2x device scale once.
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = PAPER;
+        ctx.fillRect(0, 0, W, H);
+
+        cropMarks();
+        masthead();
+        frameTape(t);
+
+        const idx = Math.min(SECTIONS - 1, Math.floor(t / CUT));
+        CUTS[idx](t - idx * CUT);
+      }
+
+      window.RENDER_FRAMES = TOTAL;
+      window.renderFrame = renderFrame;
+      renderFrame(0);
+    </script>
+  </body>
+</html>

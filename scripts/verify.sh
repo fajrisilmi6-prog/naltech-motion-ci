@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Fail closed: the artifact only counts as a video if every one of these holds.
+# EXPECTED_FRAMES / DUR_MIN / DUR_MAX are set by the workflow from the requested
+# duration, so the gate checks the render that was actually asked for.
 set -euo pipefail
 
 FILE="${1:-output/naltech-demo-9x16.mp4}"
+EXPECTED_FRAMES="${EXPECTED_FRAMES:-180}"
+DUR_MIN="${DUR_MIN:-5.9}"
+DUR_MAX="${DUR_MAX:-6.2}"
 
 probe() { ffprobe -v error -select_streams "$1" -show_entries "stream=$2" -of csv=p=0 "$FILE"; }
 
@@ -28,12 +33,19 @@ fail() { echo "::error::$1"; exit 1; }
 [ "$WIDTH" = "1080" ]       || fail "lebar harus 1080, dapat '$WIDTH'"
 [ "$HEIGHT" = "1920" ]      || fail "tinggi harus 1920, dapat '$HEIGHT'"
 [ "$FPS" = "30/1" ]         || fail "fps harus 30/1, dapat '$FPS'"
-[ "$FRAMES" = "180" ]       || fail "jumlah frame harus 180 (6s @30fps), dapat '$FRAMES'"
+[ "$FRAMES" = "$EXPECTED_FRAMES" ] || fail "jumlah frame harus $EXPECTED_FRAMES, dapat '$FRAMES'"
 [ "$ACODEC" = "aac" ]       || fail "codec audio harus aac, dapat '$ACODEC'"
 [ "$RATE" = "48000" ]       || fail "sample rate audio harus 48000, dapat '$RATE'"
 [ "$CHANS" = "2" ]          || fail "audio harus stereo, dapat ${CHANS}ch"
 
-awk -v d="$DUR" 'BEGIN { exit (d >= 5.9 && d <= 6.2) ? 0 : 1 }' \
-  || fail "durasi harus ~6.0s, dapat ${DUR}s"
+awk -v d="$DUR" -v lo="$DUR_MIN" -v hi="$DUR_MAX" 'BEGIN { exit (d >= lo && d <= hi) ? 0 : 1 }' \
+  || fail "durasi harus ${DUR_MIN}-${DUR_MAX}s, dapat ${DUR}s"
 
-echo "OK: artifact memenuhi standar skill (9:16, 30fps, H.264 + AAC 48kHz stereo, 6s)"
+# Skill rule: audio is mandatory, and it must not be silence.
+MEAN=$(ffmpeg -hide_banner -i "$FILE" -af volumedetect -f null - 2>&1 \
+        | sed -n 's/.*mean_volume: \(-\?[0-9.]*\) dB.*/\1/p')
+[ -n "$MEAN" ] || fail "tidak bisa membaca mean_volume dari audio"
+awk -v m="$MEAN" 'BEGIN { exit (m > -40) ? 0 : 1 }' \
+  || fail "audio terlalu senyap (mean ${MEAN} dB) — skill mewajibkan bed audio 48kHz stereo"
+
+echo "OK: artifact memenuhi standar skill (9:16, 30fps, H.264 + AAC 48kHz stereo, ${FRAMES} frame, audio mean ${MEAN} dB)"

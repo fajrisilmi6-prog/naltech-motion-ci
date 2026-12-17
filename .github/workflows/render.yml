@@ -1,15 +1,33 @@
-name: render-poster
+name: render-naltech
 
 on:
   workflow_dispatch:
     inputs:
-      fps:
-        description: 'Frame rate (default 30, sesuai standar skill)'
+      page:
+        description: 'Example HTML to capture (canvas exposing renderFrame(t))'
         required: false
-        default: '30'
+        default: 'examples/promo-poster.html'
+      duration_sec:
+        description: 'Duration in seconds, must match the example RENDER_FRAMES/30'
+        required: false
+        default: '6'
+      sheet_fps:
+        description: 'Contact-sheet sample rate as an ffmpeg expression (e.g. 1 or 1/4)'
+        required: false
+        default: '1'
+      artifact_name:
+        description: 'Artifact name and output file prefix'
+        required: false
+        default: 'naltech-poster-9x16'
 
 permissions:
   contents: read
+
+env:
+  PAGE: ${{ inputs.page }}
+  DURATION_SEC: ${{ inputs.duration_sec }}
+  SHEET_FPS: ${{ inputs.sheet_fps }}
+  NAME: ${{ inputs.artifact_name }}
 
 jobs:
   render:
@@ -34,26 +52,39 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [ -f "$PAGE" ] || { echo "::error::example not found: $PAGE"; exit 1; }
+          node -e 'const d=Number(process.env.DURATION_SEC); if(!(d>0 && d<=60)){console.error("duration_sec must be 0<d<=60, got "+process.env.DURATION_SEC);process.exit(1)}'
+          node -e 'if(!/^[A-Za-z0-9._-]+$/.test(process.env.NAME)){console.error("artifact_name must be [A-Za-z0-9._-]+");process.exit(1)}'
+
       - name: Capture frames (deterministic renderFrame per t)
         run: |
           set -euo pipefail
+          EXPECTED=$(node -e 'console.log(Math.round(30*Number(process.env.DURATION_SEC)))')
+          echo "expected frames: $EXPECTED"
           node scripts/render.mjs
           COUNT=$(ls frames/frame_*.png | wc -l)
           echo "captured frames: $COUNT"
-          [ "$COUNT" -eq 180 ] || { echo "::error::expected 180 frames, got $COUNT"; exit 1; }
+          [ "$COUNT" -eq "$EXPECTED" ] || { echo "::error::expected $EXPECTED frames, got $COUNT"; exit 1; }
+
+      - name: Audit safe zone (pixel bounds per sampled frame)
+        run: node scripts/audit-safe-zone.mjs
 
       - name: Synthesize 48kHz stereo bed
         run: |
           set -euo pipefail
-          # Page ships no audio. Skill mandates 48kHz stereo, so the bed is a three-partial
-          # pad at 220/329.63/523.25 Hz plus a 58 Hz pulse every 0.5 s (120 BPM). The bars
-          # drawn in the audio section read the same envelope, so picture and sound agree.
+          # Examples ship no audio. Skill mandates 48kHz stereo, so the bed is a three-partial
+          # pad at 220/329.63/523.25 Hz plus a 58 Hz pulse every 0.5 s (120 BPM). Scripts that
+          # draw a waveform read the same envelope, so picture and sound agree.
+          FADE_OUT=$(node -e 'console.log((Number(process.env.DURATION_SEC)-0.6).toFixed(3))')
           ffmpeg -y \
-            -f lavfi -i "sine=frequency=220:sample_rate=48000:duration=6" \
-            -f lavfi -i "sine=frequency=329.63:sample_rate=48000:duration=6" \
-            -f lavfi -i "sine=frequency=523.25:sample_rate=48000:duration=6" \
-            -f lavfi -i "sine=frequency=58:sample_rate=48000:duration=6" \
-            -filter_complex "[0:a][1:a][2:a]amix=inputs=3:weights='1 0.6 0.3':normalize=0,tremolo=f=0.75:d=0.15,volume=0.9,aformat=channel_layouts=stereo[pad];[3:a]volume='2.2*exp(-16*mod(t,0.5))':eval=frame,pan=stereo|c0=c0|c1=c0[kick];[pad][kick]amix=inputs=2:normalize=0,alimiter=limit=0.9,afade=t=in:st=0:d=0.12,afade=t=out:st=5.4:d=0.6[a]" \
+            -f lavfi -i "sine=frequency=220:sample_rate=48000:duration=$DURATION_SEC" \
+            -f lavfi -i "sine=frequency=329.63:sample_rate=48000:duration=$DURATION_SEC" \
+            -f lavfi -i "sine=frequency=523.25:sample_rate=48000:duration=$DURATION_SEC" \
+            -f lavfi -i "sine=frequency=58:sample_rate=48000:duration=$DURATION_SEC" \
+            -filter_complex "[0:a][1:a][2:a]amix=inputs=3:weights='1 0.6 0.3':normalize=0,tremolo=f=0.75:d=0.15,volume=0.9,aformat=channel_layouts=stereo[pad];[3:a]volume='2.2*exp(-16*mod(t,0.5))':eval=frame,pan=stereo|c0=c0|c1=c0[kick];[pad][kick]amix=inputs=2:normalize=0,alimiter=limit=0.9,afade=t=in:st=0:d=0.12,afade=t=out:st=$FADE_OUT:d=0.6[a]" \
             -map "[a]" -c:a pcm_s16le audio_bed.wav
 
       - name: Mux frames + audio to MP4
@@ -64,22 +95,28 @@ jobs:
                  -c:v libx264 -profile:v high -level 4.0 -pix_fmt yuv420p -crf 18 -preset slow -r 30 \
                  -c:a aac -b:a 192k -ar 48000 -ac 2 \
                  -shortest -movflags +faststart \
-                 output/naltech-poster-9x16.mp4
+                 "output/${NAME}.mp4"
 
       - name: Verify artifact against skill standards
-        run: bash scripts/verify.sh output/naltech-poster-9x16.mp4
+        run: |
+          set -euo pipefail
+          EXPECTED_FRAMES=$(node -e 'console.log(Math.round(30*Number(process.env.DURATION_SEC)))')
+          DUR_MIN=$(node -e 'console.log((Number(process.env.DURATION_SEC)-0.15).toFixed(2))')
+          DUR_MAX=$(node -e 'console.log((Number(process.env.DURATION_SEC)+0.20).toFixed(2))')
+          EXPECTED_FRAMES="$EXPECTED_FRAMES" DUR_MIN="$DUR_MIN" DUR_MAX="$DUR_MAX" \
+            bash scripts/verify.sh "output/${NAME}.mp4"
 
       - name: Contact sheet (QA frames)
         run: |
           set -euo pipefail
-          ffmpeg -y -i output/naltech-poster-9x16.mp4 \
-                 -vf "fps=1,scale=270:-1,tile=3x2" -frames:v 1 output/contact-sheet.png
+          ffmpeg -y -i "output/${NAME}.mp4" \
+                 -vf "fps=${SHEET_FPS},scale=270:-1,tile=3x2" -frames:v 1 output/contact-sheet.png
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: naltech-poster-9x16
+          name: ${{ inputs.artifact_name }}
           path: |
-            output/naltech-poster-9x16.mp4
+            output/${{ inputs.artifact_name }}.mp4
             output/contact-sheet.png
           if-no-files-found: error
