@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Naltech Motion Skills — Live Canvas Example</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #07111f;
+        color: #f5f8fc;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+      canvas {
+        width: 320px;
+        height: 568px;
+        border-radius: 18px;
+        border: 2px solid #243d60;
+        background: #07111f;
+      }
+      .bar {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        font-size: 13px;
+        color: #a8bcd2;
+      }
+      button {
+        background: #0a58de;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 14px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <canvas id="stage" width="540" height="960"></canvas>
+      <div class="bar">
+        <button id="replay" type="button">Putar Ulang (6 detik)</button>
+        <span>Deterministic renderFrame(t) · 30fps</span>
+      </div>
+    </div>
+    <script>
+      // Deterministic motion demo following skills/naltech-motion-skills/rules/motion-choreography.md
+      const canvas = document.getElementById("stage");
+      const ctx = canvas.getContext("2d");
+      const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+      function renderFrame(t) {
+        const W = 540, H = 960;
+        ctx.fillStyle = "#07111F";
+        ctx.fillRect(0, 0, W, H);
+
+        // Crisp hairline frame
+        ctx.strokeStyle = "#243D60";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(24, 24, W - 48, H - 48);
+
+        // Staggered entrances
+        const pKicker = easeOutExpo(clamp01(t / 0.45));
+        const pHead = easeOutExpo(clamp01((t - 0.12) / 0.55));
+        const pCard = easeOutExpo(clamp01((t - 0.32) / 0.65));
+        const drift = Math.sin(t * 2.1) * 4;
+
+        // Accent bar + Kicker
+        ctx.fillStyle = "#38C8FF";
+        ctx.fillRect(54, 140, 34 * pKicker, 4);
+        ctx.globalAlpha = pKicker;
+        ctx.font = "700 14px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = "#A8BCD2";
+        ctx.fillText("NALTECH MOTION SKILLS · DEMO LOKAL", 98, 147);
+
+        // Kinetic Headline
+        ctx.globalAlpha = pHead;
+        ctx.font = "700 44px Georgia, serif";
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillText("Bikin Animasi", 54, 224 + (1 - pHead) * 24);
+        ctx.fillStyle = "#38C8FF";
+        ctx.fillText("Langsung di Code.", 54, 278 + (1 - pHead) * 24);
+
+        // Animated rule sweep
+        ctx.fillStyle = "#243D60";
+        ctx.fillRect(54, 306, (W - 108) * pHead, 2);
+
+        // Counter Metric Card
+        ctx.globalAlpha = pCard;
+        const cardY = 410 + (1 - pCard) * 32 + drift;
+        ctx.fillStyle = "#122238";
+        ctx.strokeStyle = "#38C8FF";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(54, cardY, W - 108, 220, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        const pct = Math.round(easeOutExpo(clamp01((t - 0.4) / 1.4)) * 100);
+        ctx.font = "700 64px Georgia, serif";
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillText(pct + "% Lokal", 84, cardY + 96);
+
+        ctx.font = "600 18px -apple-system, sans-serif";
+        ctx.fillStyle = "#A8BCD2";
+        ctx.fillText("Render H.264 + AAC 48kHz di browser.", 84, cardY + 138);
+
+        // CTA Plate
+        ctx.fillStyle = "#0A58DE";
+        ctx.beginPath();
+        ctx.roundRect(84, cardY + 158, 224, 42, 8);
+        ctx.fill();
+        ctx.font = "700 16px -apple-system, sans-serif";
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillText("animasi.naltech.web.id", 104, cardY + 185);
+
+        ctx.globalAlpha = 1;
+        ctx.font = "600 14px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = "#9EB1C7";
+        ctx.fillText("@naltech.ai", 54, H - 56);
+      }
+
+      let start = performance.now();
+      function loop(now) {
+        const t = ((now - start) / 1000) % 6.0;
+        renderFrame(t);
+        requestAnimationFrame(loop);
+      }
+      document.getElementById("replay").onclick = () => { start = performance.now(); };
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>

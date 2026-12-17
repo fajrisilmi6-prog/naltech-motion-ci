@@ -1,0 +1,42 @@
+{
+  "title": "Klip Podcast Komedi: Begadang Demi Ngoding",
+  "format": "9:16",
+  "fps": 30,
+  "hosts": {
+    "left": {
+      "name": "Mas Budi",
+      "hair": "peci",
+      "outfit": "hoodie",
+      "accessory": "none"
+    },
+    "right": {
+      "name": "Sinta",
+      "hair": "pigtails",
+      "outfit": "hoodie",
+      "accessory": "headphones"
+    }
+  },
+  "beats": [
+    {
+      "speaker": "left",
+      "durationSec": 3.5,
+      "bubble": "TIDUR JAM 8 PAGI?!",
+      "prop": "clock_08",
+      "caption": "Seriusan, emang bisa tidur jam 8 pagi pas matahari udah terang banget?!"
+    },
+    {
+      "speaker": "right",
+      "durationSec": 3.5,
+      "bubble": "LATIHAN 10 TAHUN!",
+      "prop": "iced_coffee",
+      "caption": "Tenang aja Bro, gue udah 10 tahun latihan begadang demi ngedit konten!"
+    },
+    {
+      "speaker": "left",
+      "durationSec": 3.5,
+      "bubble": "INFUS ES KOPI!!",
+      "prop": "iced_coffee",
+      "caption": "Pantesan es kopi di meja udah kayak infus... sehari minum berapa gelas tuh?!"
+    }
+  ]
+}

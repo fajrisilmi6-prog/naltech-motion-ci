@@ -1,0 +1,80 @@
+name: render-demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      fps:
+        description: 'Frame rate (default 30, sesuai standar skill)'
+        required: false
+        default: '30'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -y && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Playwright + Chromium
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Capture frames (deterministic renderFrame per t)
+        run: |
+          set -euo pipefail
+          node scripts/render.mjs
+          COUNT=$(ls frames/frame_*.png | wc -l)
+          echo "captured frames: $COUNT"
+          [ "$COUNT" -eq 180 ] || { echo "::error::expected 180 frames, got $COUNT"; exit 1; }
+
+      - name: Synthesize 48kHz stereo bed
+        run: |
+          set -euo pipefail
+          # Demo ships no audio track; skill mandates 48kHz stereo. Build a soft two-note
+          # pad with fades so the mux has a real, in-spec audio stream.
+          ffmpeg -y -f lavfi -i "sine=frequency=220:sample_rate=48000:duration=6" \
+                 -f lavfi -i "sine=frequency=329.63:sample_rate=48000:duration=6" \
+                 -filter_complex "[0:a][1:a]amix=inputs=2:weights='1 0.6',volume=0.10,afade=t=in:st=0:d=0.4,afade=t=out:st=5.4:d=0.6,aformat=channel_layouts=stereo" \
+                 -c:a pcm_s16le audio_bed.wav
+
+      - name: Mux frames + audio to MP4
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          ffmpeg -y -framerate 30 -i frames/frame_%04d.png -i audio_bed.wav \
+                 -c:v libx264 -profile:v high -level 4.0 -pix_fmt yuv420p -crf 18 -preset slow -r 30 \
+                 -c:a aac -b:a 192k -ar 48000 -ac 2 \
+                 -shortest -movflags +faststart \
+                 output/naltech-demo-9x16.mp4
+
+      - name: Verify artifact against skill standards
+        run: bash scripts/verify.sh output/naltech-demo-9x16.mp4
+
+      - name: Contact sheet (QA frames)
+        run: |
+          set -euo pipefail
+          ffmpeg -y -i output/naltech-demo-9x16.mp4 \
+                 -vf "fps=1,scale=270:-1,tile=3x2" -frames:v 1 output/contact-sheet.png
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: naltech-demo-9x16
+          path: |
+            output/naltech-demo-9x16.mp4
+            output/contact-sheet.png
+          if-no-files-found: error

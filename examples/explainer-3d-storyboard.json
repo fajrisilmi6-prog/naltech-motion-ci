@@ -1,0 +1,30 @@
+{
+  "aspectRatio": "16:9",
+  "fps": 30,
+  "scenes": [
+    {
+      "stage": "monolith",
+      "durationSec": 3.8,
+      "tag": "01 / 03 · RINGKASAN TEKNOLOGI",
+      "headline": "100% Lokal",
+      "detail": "Browser WebCodecs kini render MP4 tanpa server cloud",
+      "lowerThird": "Kreator bisa merender video animasi HD langsung dari browser perangkat sendiri."
+    },
+    {
+      "stage": "timeline",
+      "durationSec": 4.0,
+      "tag": "02 / 03 · EFISIENSI PRODUKSI",
+      "headline": "Render lokal memangkas biaya server bulanan ke Rp0",
+      "detail": "Hardware encoding perangkat & Web Audio API menggantikan antrean render",
+      "lowerThird": "File audio dan naskah tetap berada di perangkat pengguna tanpa diunggah ke server."
+    },
+    {
+      "stage": "compare",
+      "durationSec": 3.8,
+      "tag": "03 / 03 · PERBANDINGAN ALUR",
+      "left": "Render Cloud Berlangganan & Kuota Kredit",
+      "right": "Render Lokal Unlimited + BYO API Key",
+      "lowerThird": "Produksi konten harian tetap stabil tanpa batasan kredit render bulanan."
+    }
+  ]
+}
