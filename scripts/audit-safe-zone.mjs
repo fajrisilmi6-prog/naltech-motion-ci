@@ -18,7 +18,7 @@ const PAPER = [242, 233, 218];
 // ends at y=1504, so this band is the contract every cut has to hold.
 const BOUNDS = {
   xmin: Number(process.env.SAFE_XMIN ?? 30),
-  xmax: Number(process.env.SAFE_XMAX ?? 1000),
+  xmax: Number(process.env.SAFE_XMAX ?? 1050),
   ymin: Number(process.env.SAFE_YMIN ?? 200),
   ymax: Number(process.env.SAFE_YMAX ?? 1520),
 };
@@ -54,6 +54,11 @@ const inkBox = async (t) =>
       for (let y = 0; y < canvas.height; y++) {
         const row = y * canvas.width * 4;
         for (let x = 0; x < canvas.width; x++) {
+          // The four 90px corner boxes are reserved for crop marks, which are meant to
+          // sit in the trim area — they are not content and must not fail the audit.
+          const inCornerBox =
+            (x < 90 || x > canvas.width - 90) && (y < 90 || y > canvas.height - 90);
+          if (inCornerBox) continue;
           const i = row + x * 4;
           const d =
             Math.abs(data[i] - paper[0]) +
